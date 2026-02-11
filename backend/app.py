@@ -1,9 +1,11 @@
+import os
+
+import pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import pandas as pd
 
-from data_loader import load_data
+from data_loader import load_data, _get_custom_data_path
 from metrics import summary_metrics, revenue_by_segment, best_segment
 
 
@@ -11,7 +13,11 @@ app = FastAPI(title="Airbnb Analytics API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    # Allow Vite dev server on common ports (5173, 5174, etc.)
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:5174",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -62,13 +68,15 @@ def add_listing(listing: ListingInput):
         "segment": listing.segment,
     }
 
-    csv_path = "data/listings.csv"
+    # Persist user-added listings in a dedicated, simple CSV so that
+    # we never corrupt the original raw Airbnb export.
+    csv_path = _get_custom_data_path()
+    file_exists = os.path.exists(csv_path)
 
-    # Append row to CSV
     pd.DataFrame([new_row]).to_csv(
         csv_path,
         mode="a",
-        header=False,
+        header=not file_exists,  # write header only for new file
         index=False,
     )
 
